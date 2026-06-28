@@ -1,7 +1,7 @@
 import os
 
 # URL
-BASE_URL = "http://localhost:8000"
+BASE_URL = "https://sparkiq-exrj.onrender.com"
 # chat model
 REPO_ID = "openai/gpt-oss-120b"     #"deepseek-ai/DeepSeek-V3-0324"
 TEMPERATURE = 0.7
