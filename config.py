@@ -1,13 +1,22 @@
 import os
+from dotenv import load_dotenv
+
+load_dotenv()
 
 # URL
-BASE_URL = "https://sparkiq-exrj.onrender.com"
-# chat model
-REPO_ID = "openai/gpt-oss-120b"     #"deepseek-ai/DeepSeek-V3-0324"
-TEMPERATURE = 0.7
-MAX_NEW_TOKENS = 2048
+BASE_URL = os.getenv("BASE_URL", "http://localhost:8000")
 
-DEBUG_MODE = False
+# LLM Provider: "groq" (recommended, free) or "huggingface"
+LLM_PROVIDER = os.getenv("LLM_PROVIDER", "groq" if os.getenv("GROQ_API_KEY") else "huggingface")
+GROQ_MODEL = os.getenv("GROQ_MODEL", "openai/gpt-oss-120b")
+
+# Hugging Face chat model fallback
+REPO_ID = os.getenv("REPO_ID", "openai/gpt-oss-120b")
+TEMPERATURE = float(os.getenv("TEMPERATURE", 0.7))
+MAX_NEW_TOKENS = int(os.getenv("MAX_NEW_TOKENS", 3072))
+
+# Debug mode flag (set True to expose raw errors in UI)
+DEBUG_MODE = os.getenv("DEBUG_MODE", "True").lower() in ("true", "1", "t")
 
 # Prompts paths
 ADVISOR_PROMPT_PATH = os.path.join("prompts","advisor.txt")
@@ -22,8 +31,7 @@ GRAPH_VISUALIZATION_PATH = os.path.join(REPORTS_PATH,"vettIQ_graph.png")
 # Analysis ordering
 ANALYSIS_LIST=["market_analysis","competition_analysis","risk_assessment"]
 
-# Debug mode flag (set True to expose raw errors in UI)
-DEBUG_MODE = False
+
 
 # Scoring thresholds (0-100 scale)
 MARKET_HIGH_THRESH = 80

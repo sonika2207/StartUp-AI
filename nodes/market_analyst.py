@@ -10,6 +10,7 @@ from config import MARKET_ANALYST_PROMPT_PATH
 import time
 import httpx
 from logging_config import logger
+from nodes.utils import compute_retry_wait
 
 def analyze_market(preferred_mode: Literal["chat_model", "tools"] = "chat_model"):
     def market_analyzation(state: AgentState) -> AgentState:
@@ -42,7 +43,7 @@ def analyze_market(preferred_mode: Literal["chat_model", "tools"] = "chat_model"
         else:
             chain = prompt_template | llm_with_tools
             
-        for attempt in range(3):
+        for attempt in range(4):
             try:
                 logger.debug(f"Market Analyst: invocation attempt {attempt + 1}")
                 response = chain.invoke({"startup_idea": state["startup_idea"]})
@@ -68,7 +69,7 @@ def analyze_market(preferred_mode: Literal["chat_model", "tools"] = "chat_model"
                 logger.exception(f"Exception occurred during market analysis attempt {attempt + 1}")
                 errors.append(f"Attempt {attempt + 1} failed: {str(e)}")
                 status = "exception"
-                time.sleep(1)
+                time.sleep(compute_retry_wait(e))
                 
         duration = round(time.time() - start_time, 2)
         if not analysis_result and not messages:

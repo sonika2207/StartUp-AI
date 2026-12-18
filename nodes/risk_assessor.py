@@ -4,7 +4,7 @@ from langchain_core.messages import HumanMessage
 from pydantic import BaseModel, Field
 from typing import Literal, List
 from state.agent_state import AgentState
-from models.chat_model import llm_with_tools, chat_model
+from models.chat_model import deterministic_chat_model
 import os
 import re
 import json
@@ -12,6 +12,7 @@ import time
 import httpx
 from logging_config import logger
 from config import RISK_ASSESSOR_PROMPT_PATH
+from nodes.utils import compute_retry_wait
 
 class RiskItemSchema(BaseModel):
     title: str = Field(description="Title of the risk (e.g. 'Demand uncertainty')")
@@ -172,15 +173,15 @@ def assess_risk(preferred_mode: Literal["chat_model","tools"]="chat_model"):
             partial_variables={"format_instructions": parser.get_format_instructions()}
         )
         
-        raw_chain = prompt_template | chat_model
+        raw_chain = prompt_template | deterministic_chat_model
         
-        for attempt in range(3):
+        for attempt in range(4):
             try:
                 logger.debug(f"Risk Assessment: invocation attempt {attempt + 1}")
                 raw_response = raw_chain.invoke({
                     "startup_idea": state["startup_idea"],
-                    "market_analysis": state.get("market_analysis", ""),
-                    "competition_analysis": state.get("competition_analysis", "")
+                    "market_analysis": state.get("market_analysis") or "",
+                    "competition_analysis": state.get("competition_analysis") or ""
                 })
                 raw_text = raw_response.content if hasattr(raw_response, "content") else str(raw_response)
                 
@@ -225,7 +226,7 @@ def assess_risk(preferred_mode: Literal["chat_model","tools"]="chat_model"):
                 logger.exception(f"Exception occurred during risk assessment attempt {attempt + 1}")
                 errors.append(f"Attempt {attempt + 1} failed: {str(e)}")
                 status = "parsing_failed"
-                time.sleep(1)
+                time.sleep(compute_retry_wait(e))
                 
         # Hard fallback if we never succeeded in parsing/validating
         if not risk_json:

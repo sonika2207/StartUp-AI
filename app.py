@@ -131,7 +131,16 @@ def clean_agent_traces(text, fallback_message="No details available."):
     """
     if not text:
         return fallback_message
-        
+
+    # Never scrub valid structured JSON payloads (e.g. risk_assessment, advisor_recommendations)
+    stripped_whole = text.strip()
+    if stripped_whole.startswith("{") or stripped_whole.startswith("["):
+        try:
+            json.loads(stripped_whole)
+            return text
+        except Exception:
+            pass
+
     lines = text.split("\n")
     cleaned_lines = []
     
@@ -188,7 +197,7 @@ def clean_agent_traces(text, fallback_message="No details available."):
                     
                     if found_match:
                         substr = cleaned_text[i:j+1]
-                        if any(ind in substr for ind in ["tool", "browser", "query", "id", "loc", "source"]):
+                        if any(ind in substr for ind in ['"tool":', '"tool_input":', '"browser', '"query":', '"loc":', '"source":']):
                             i = j + 1
                             continue
                 
@@ -805,6 +814,16 @@ def extract_json_block(text):
     return text
 
 
+def render_debug_errors(result, status_key, errors_key, title):
+    """Show node debug errors in UI only when DEBUG_MODE is enabled and the node did not succeed."""
+    if DEBUG_MODE and result.get(status_key) != "success":
+        errors = result.get(errors_key, [])
+        if errors:
+            with st.expander(title, expanded=False):
+                for err in errors:
+                    st.write(f"- {err}")
+
+
 def main():
     st.set_page_config(
         page_title="SparkIQ - AI Startup Validation",
@@ -992,21 +1011,23 @@ def main():
                 if result.status_code == 200:
                     result = result.json()
                     
-                    # 1. Clean HTML <br> tags from all text variables
+                    # 1. Clean HTML <br> tags and leaking variable assignments only on non-JSON text
                     for k in ["market_analysis", "competition_analysis", "risk_assessment", "advice", "advisor_recommendations"]:
-                        if k in result:
-                            if k != "competition_analysis":
+                        if k in result and isinstance(result[k], str):
+                            val_stripped = result[k].strip()
+                            is_valid_json = False
+                            if val_stripped.startswith("{") or val_stripped.startswith("["):
+                                try:
+                                    json.loads(val_stripped)
+                                    is_valid_json = True
+                                except Exception:
+                                    pass
+                            if not is_valid_json:
                                 result[k] = clean_text_html_tags(result[k])
-                            
-                    # 2. Strip variable assignments (leaking variables)
-                    for k in ["market_analysis", "competition_analysis", "risk_assessment", "advice", "advisor_recommendations"]:
-                        if k in result:
-                            if k != "competition_analysis":
                                 result[k] = strip_variable_assignments(result[k])
-                    
-                    # 3. Apply trace scrubbing to raw analysis blocks
+
+                    # 2. Apply trace scrubbing to raw analysis blocks (valid JSON is preserved)
                     result["market_analysis"] = clean_agent_traces(result.get("market_analysis", ""), "No structured market analysis available.")
-                    # Keep competition_analysis raw! No in-place scrubbing.
                     result["risk_assessment"] = clean_agent_traces(result.get("risk_assessment", ""), "No risk assessment available.")
                     result["advice"] = clean_agent_traces(result.get("advice", ""), "No strategic advice available.")
                     result["advisor_recommendations"] = clean_agent_traces(result.get("advisor_recommendations", ""), "Recommendations could not be generated.")
@@ -1076,12 +1097,7 @@ def main():
                             """
                             render_clean_html(summary_html)
                             
-                        if DEBUG_MODE:
-                            errors = result.get("advisor_errors", [])
-                            if errors:
-                                with st.expander("🔍 Advisor Node Debug Info (Errors & Warnings)", expanded=False):
-                                    for err in errors:
-                                        st.write(f"- {err}")
+                        render_debug_errors(result, "advisor_status", "advisor_errors", "🔍 Advisor Node Debug Info (Errors & Warnings)")
                                         
                     with tab_market:
                         st.markdown("### 📊 Market Analysis")
@@ -1091,12 +1107,7 @@ def main():
                         else:
                             st.markdown(m_analysis, unsafe_allow_html=True)
                             
-                        if DEBUG_MODE:
-                            errors = result.get("market_errors", [])
-                            if errors:
-                                with st.expander("🔍 Market Node Debug Info (Errors & Warnings)", expanded=False):
-                                    for err in errors:
-                                        st.write(f"- {err}")
+                        render_debug_errors(result, "market_status", "market_errors", "🔍 Market Node Debug Info (Errors & Warnings)")
                                         
                     with tab_comp:
                         st.markdown("### ⚔️ Competitor Analysis")
@@ -1158,12 +1169,7 @@ def main():
                                         """
                                         render_clean_html(card_html)
                                         
-                        if DEBUG_MODE:
-                            errors = result.get("competition_errors", [])
-                            if errors:
-                                with st.expander("🔍 Competition Node Debug Info (Errors & Warnings)", expanded=False):
-                                    for err in errors:
-                                        st.write(f"- {err}")
+                        render_debug_errors(result, "competition_status", "competition_errors", "🔍 Competition Node Debug Info (Errors & Warnings)")
                                         
                     with tab_risks:
                         st.markdown("### 🛡️ Risk Assessment")
@@ -1216,12 +1222,7 @@ def main():
                             render_risk_group("LOW RISKS", low_risks, "#10B981", "rgba(16, 185, 129, 0.08)", "🟢")
                             render_risk_group("GENERAL RISKS", gen_risks, "#94A3B8", "rgba(148, 163, 184, 0.08)", "⚪")
                             
-                        if DEBUG_MODE:
-                            errors = result.get("risk_errors", [])
-                            if errors:
-                                with st.expander("🔍 Risk Node Debug Info (Errors & Warnings)", expanded=False):
-                                    for err in errors:
-                                        st.write(f"- {err}")
+                        render_debug_errors(result, "risk_status", "risk_errors", "🔍 Risk Node Debug Info (Errors & Warnings)")
                                         
                     # Recommendations Tab
                     with tab_recs:
@@ -1263,12 +1264,7 @@ def main():
                             """
                             render_clean_html(rec_html)
                             
-                        if DEBUG_MODE:
-                            errors = result.get("advisor_errors", [])
-                            if errors:
-                                with st.expander("🔍 Advisor Node Debug Info (Errors & Warnings)", expanded=False):
-                                    for err in errors:
-                                        st.write(f"- {err}")
+                        render_debug_errors(result, "advisor_status", "advisor_errors", "🔍 Advisor Node Debug Info (Errors & Warnings)")
                      
                 else:
                     st.error(f"Error: {result.status_code} - {result.text}")

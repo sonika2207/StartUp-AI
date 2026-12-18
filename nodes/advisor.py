@@ -11,6 +11,7 @@ import re
 import time
 import httpx
 from logging_config import logger
+from nodes.utils import compute_retry_wait
 
 class SummarySection(BaseModel):
     detailed_summary: Union[List[str], str] = Field(description="List of detailed summary points (minimum 5, preferably 8-10 points) representing an executive-level summary of the startup. Cover: Business Concept, Market Potential, Revenue Opportunity, Key Market Trends, Competitive Landscape, Unique Differentiators, Major Risks, Mitigation Strategy, and Overall Assessment. Example format: 'Business Concept: City-core warehouse rental...'")
@@ -188,14 +189,14 @@ def advisor(state: AgentState) -> AgentState:
     
     raw_chain = prompt_template | deterministic_chat_model
     
-    for attempt in range(3):
+    for attempt in range(4):
         try:
             logger.debug(f"Advisor: invocation attempt {attempt + 1}")
             raw_response = raw_chain.invoke({
                 "startup_idea": state["startup_idea"],
-                "market_analysis": state.get("market_analysis", ""),
-                "competition_analysis": state.get("competition_analysis", ""),
-                "risk_assessment": state.get("risk_assessment", "")
+                "market_analysis": state.get("market_analysis") or "",
+                "competition_analysis": state.get("competition_analysis") or "",
+                "risk_assessment": state.get("risk_assessment") or ""
             })
             raw_text = raw_response.content if hasattr(raw_response, "content") else str(raw_response)
             
@@ -235,7 +236,7 @@ def advisor(state: AgentState) -> AgentState:
             logger.exception(f"Exception occurred during advisor attempt {attempt + 1}")
             errors.append(f"Attempt {attempt + 1} failed: {str(e)}")
             status = "parsing_failed"
-            time.sleep(1)
+            time.sleep(compute_retry_wait(e))
             
     # Hard fallback if we never succeeded in parsing/validating
     if not rec_json or not advice_json:

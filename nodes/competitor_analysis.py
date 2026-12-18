@@ -12,6 +12,7 @@ import json
 import time
 import httpx
 from logging_config import logger
+from nodes.utils import compute_retry_wait
 
 PLACEHOLDERS = {
     "not available", "n/a", "na", "unknown", "tbd", "no data",
@@ -149,12 +150,12 @@ def analyze_competition(preferred_mode: Literal["chat_model","tools"]="chat_mode
         )
         raw_chain = prompt_template | deterministic_chat_model
         
-        for attempt in range(3):
+        for attempt in range(4):
             try:
                 logger.debug(f"Competition Analysis: invocation attempt {attempt + 1}")
                 raw_response = raw_chain.invoke({
                     "startup_idea": state["startup_idea"],
-                    "market_analysis": state.get("market_analysis", "")
+                    "market_analysis": state.get("market_analysis") or ""
                 })
                 raw_text = raw_response.content if hasattr(raw_response, "content") else str(raw_response)
                 
@@ -188,7 +189,7 @@ def analyze_competition(preferred_mode: Literal["chat_model","tools"]="chat_mode
                 logger.exception(f"Exception occurred during competitor analysis attempt {attempt + 1}")
                 errors.append(f"Attempt {attempt + 1} failed: {str(e)}")
                 status = "parsing_failed"
-                time.sleep(1)
+                time.sleep(compute_retry_wait(e))
                 
         # Hard fallback if we never succeeded in parsing/validating
         if not comp_json:
