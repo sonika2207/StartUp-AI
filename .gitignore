@@ -154,3 +154,9 @@ data/
 # Keep project structure clean
 *.bak
 *.old
+
+# =========================
+# Node / React Frontend
+# =========================
+node_modules/
+frontend/dist/
